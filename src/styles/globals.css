@@ -1,0 +1,76 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-gray-50 text-gray-900 antialiased;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-white border border-gray-200 rounded-lg p-4 shadow-sm;
+  }
+
+  .btn-primary {
+    @apply bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-colors;
+  }
+
+  .btn-secondary {
+    @apply bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-medium transition-colors;
+  }
+
+  .btn-success {
+    @apply bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-medium transition-colors;
+  }
+
+  .btn-danger {
+    @apply bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg font-medium transition-colors;
+  }
+
+  .input {
+    @apply bg-white border border-gray-300 rounded-lg px-3 py-2 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent;
+  }
+}
+
+/* Gantt chart task status colors — matches Kanban & Workflow Diagram */
+.gantt_task_line.gantt-task-dependent {
+  background-color: #e5e7eb !important;
+  border-color: #d1d5db !important;
+}
+.gantt_task_line.gantt-task-dependent .gantt_task_content {
+  color: #374151 !important;
+}
+
+.gantt_task_line.gantt-task-open {
+  background-color: #cffafe !important;
+  border-color: #67e8f9 !important;
+}
+.gantt_task_line.gantt-task-open .gantt_task_content {
+  color: #155e75 !important;
+}
+
+.gantt_task_line.gantt-task-in-progress {
+  background-color: #fef9c3 !important;
+  border-color: #fde047 !important;
+}
+.gantt_task_line.gantt-task-in-progress .gantt_task_content {
+  color: #854d0e !important;
+}
+
+.gantt_task_line.gantt-task-completed {
+  background-color: #dcfce7 !important;
+  border-color: #86efac !important;
+}
+.gantt_task_line.gantt-task-completed .gantt_task_content {
+  color: #166534 !important;
+}
+
+.gantt_task_line.gantt-task-pending {
+  background-color: #f3e8ff !important;
+  border-color: #d8b4fe !important;
+}
+.gantt_task_line.gantt-task-pending .gantt_task_content {
+  color: #6b21a8 !important;
+}
