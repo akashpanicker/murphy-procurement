@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Document } from "../../types/document";
 import { documentService } from "../../services/documentService";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 
 interface DocumentListProps {
   documents: Document[];
@@ -58,31 +59,49 @@ export function DocumentList({
   readOnly,
 }: DocumentListProps) {
   const [uploading, setUploading] = useState(false);
+  const [deleteDoc, setDeleteDoc] = useState<Document | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleDownload = async (doc: Document) => {
+    // Open blank tab immediately (in user-gesture context) to avoid popup blocker
+    const newTab = window.open("about:blank", "_blank");
     try {
       const url = await documentService.getDownloadUrl(doc.id);
-      window.open(url, "_blank");
+      if (newTab) newTab.location.href = url;
+      else window.location.href = url;
     } catch {
-      // If SAS URL fails, try the direct file_url
-      window.open(doc.file_url, "_blank");
+      if (newTab) newTab.location.href = doc.file_url;
+      else window.location.href = doc.file_url;
     }
   };
 
-  const handleDelete = async (doc: Document) => {
-    if (!confirm(`Delete "${doc.file_name}"?`)) return;
+  const handleDelete = (doc: Document) => {
+    setDeleteDoc(doc);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteDoc) return;
     try {
-      await documentService.delete(doc.id);
-      onDocumentDeleted?.(doc.id);
+      await documentService.delete(deleteDoc.id);
+      onDocumentDeleted?.(deleteDoc.id);
     } catch (err) {
       console.error("Failed to delete document:", err);
+    } finally {
+      setDeleteDoc(null);
     }
   };
 
   const handleAddFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
+
+    const MAX_FILE_SIZE_MB = 50;
+    for (const file of Array.from(files)) {
+      if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
+        alert(`File "${file.name}" exceeds ${MAX_FILE_SIZE_MB}MB limit. Please upload a smaller file.`);
+        return;
+      }
+    }
 
     setUploading(true);
     try {
@@ -187,6 +206,17 @@ export function DocumentList({
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        isOpen={!!deleteDoc}
+        title="Delete Document"
+        message={`Are you sure you want to delete "${deleteDoc?.file_name}"?`}
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        danger
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteDoc(null)}
+      />
     </div>
   );
 }

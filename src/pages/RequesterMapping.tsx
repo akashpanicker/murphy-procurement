@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link2, Plus } from "lucide-react";
+import { Link2, Plus, Pencil, Trash2 } from "lucide-react";
 import { SlidePanel } from "../components/common/SlidePanel";
 import { userService } from "../services/userService";
 import { workflowService } from "../services/workflowService";
 import { type User, type RequesterAdminMapping } from "../types/user";
-import { type WorkflowConfig } from "../types/workflow";
-import { UserRole } from "../types/auth";
+import type { WorkflowConfig } from "../types/workflow";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 export function RequesterMapping() {
+  usePageTitle("Requester Mapping");
   const [mappings, setMappings] = useState<RequesterAdminMapping[]>([]);
   const [users, setUsers] = useState<User[]>([]);
-  const [workflowConfigs, setWorkflowConfigs] = useState<WorkflowConfig[]>([]);
+  const [flowConfigs, setFlowConfigs] = useState<WorkflowConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Panel state
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const [editingMapping, setEditingMapping] = useState<RequesterAdminMapping | null>(null);
   const [formRequesterId, setFormRequesterId] = useState<string>("");
-  const [formAdminId, setFormAdminId] = useState<string>("");
   const [formConfigId, setFormConfigId] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -27,11 +28,11 @@ export function RequesterMapping() {
       const [mappingsData, usersData, configsData] = await Promise.all([
         userService.getRequesterMappings(),
         userService.list(),
-        workflowService.getWorkflowConfigs().catch(() => []),
+        workflowService.getFlowagentConfigs().catch(() => []),
       ]);
       setMappings(mappingsData);
       setUsers(usersData);
-      setWorkflowConfigs(configsData);
+      setFlowConfigs(configsData);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch data");
@@ -44,49 +45,61 @@ export function RequesterMapping() {
     fetchData();
   }, [fetchData]);
 
-  // Requesters: users with REQUESTER role (check roles array)
-  const requesters = users.filter((u) => {
-    const roles = u.roles?.length ? u.roles : [u.role];
-    return roles.includes(UserRole.REQUESTER) || roles.includes("REQUESTER");
-  });
-
-  // Admins: users with any category role or ADMIN
-  const admins = users.filter((u) => {
-    const roles = u.roles?.length ? u.roles : [u.role];
-    return roles.some((r) =>
-      ["ADMIN", "CONTRACTS", "BUYER", "REQUESTER_APPROVER", "VENDOR", "COST_CONTROLLER", "GOVERNANCE"].includes(r)
-    );
-  });
+  // All active users can be mapped (any role can create requests)
+  const requesters = users.filter((u) => u.is_active);
 
   const openAddPanel = () => {
+    setEditingMapping(null);
     setFormRequesterId("");
-    setFormAdminId("");
     setFormConfigId("");
     setIsPanelOpen(true);
   };
 
+  const openEditPanel = (mapping: RequesterAdminMapping) => {
+    setEditingMapping(mapping);
+    setFormRequesterId(String(mapping.requester_id));
+    setFormConfigId(mapping.workflow_config_id ? String(mapping.workflow_config_id) : "");
+    setIsPanelOpen(true);
+  };
+
   const handleSubmit = async () => {
-    if (!formRequesterId || !formAdminId) return;
+    if (!formRequesterId) return;
+
+    // Duplicate check on create
+    if (!editingMapping) {
+      const existing = mappings.find((m) => m.requester_id === Number(formRequesterId));
+      if (existing) {
+        setError("This requester already has a mapping");
+        return;
+      }
+    }
 
     setSubmitting(true);
     try {
-      await userService.createRequesterMapping({
-        requester_id: Number(formRequesterId),
-        admin_id: Number(formAdminId),
-        workflow_config_id: formConfigId ? Number(formConfigId) : undefined,
-      });
+      if (editingMapping) {
+        await userService.updateRequesterMapping(editingMapping.id, {
+          workflow_config_id: formConfigId ? Number(formConfigId) : undefined,
+        });
+      } else {
+        await userService.createRequesterMapping({
+          requester_id: Number(formRequesterId),
+          workflow_config_id: formConfigId ? Number(formConfigId) : undefined,
+        });
+      }
       setIsPanelOpen(false);
       fetchData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create mapping");
+      setError(err instanceof Error ? err.message : "Operation failed");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleRemove = async (id: number) => {
+  const handleDelete = async () => {
+    if (!editingMapping) return;
     try {
-      await userService.deleteRequesterMapping(id);
+      await userService.deleteRequesterMapping(editingMapping.id);
+      setIsPanelOpen(false);
       fetchData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete mapping");
@@ -143,7 +156,7 @@ export function RequesterMapping() {
                     Admin Email
                   </th>
                   <th className="whitespace-nowrap px-6 py-3 font-medium text-gray-500">
-                    Workflow Config
+                    Flow Configuration
                   </th>
                   <th className="whitespace-nowrap px-6 py-3 font-medium text-gray-500">
                     Actions
@@ -160,20 +173,21 @@ export function RequesterMapping() {
                       {mapping.requester.email}
                     </td>
                     <td className="whitespace-nowrap px-6 py-4 text-gray-900">
-                      {mapping.admin.name}
+                      {mapping.admin?.name || "\u2014"}
                     </td>
                     <td className="whitespace-nowrap px-6 py-4 text-gray-600">
-                      {mapping.admin.email}
+                      {mapping.admin?.email || "\u2014"}
                     </td>
                     <td className="whitespace-nowrap px-6 py-4 text-gray-600">
                       {mapping.workflow_config_name || "\u2014"}
                     </td>
                     <td className="whitespace-nowrap px-6 py-4">
                       <button
-                        onClick={() => handleRemove(mapping.id)}
-                        className="text-sm font-medium text-red-600 hover:text-red-700"
+                        onClick={() => openEditPanel(mapping)}
+                        className="rounded p-1 text-gray-400 hover:text-blue-600 hover:bg-blue-50"
+                        title="Edit mapping"
                       >
-                        Remove
+                        <Pencil className="h-4 w-4" />
                       </button>
                     </td>
                   </tr>
@@ -184,20 +198,30 @@ export function RequesterMapping() {
         )}
       </div>
 
-      {/* Add mapping slide panel */}
+      {/* Add/Edit mapping slide panel */}
       <SlidePanel
         isOpen={isPanelOpen}
         onClose={() => setIsPanelOpen(false)}
-        title="Add Mapping"
+        title={editingMapping ? "Edit Mapping" : "Add Mapping"}
         footer={
-          <div className="flex gap-3">
+          <div className="flex items-center gap-3">
             <button
               onClick={handleSubmit}
-              disabled={submitting || !formRequesterId || !formAdminId}
+              disabled={submitting || !formRequesterId}
               className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {submitting ? "Creating..." : "Create"}
+              {submitting ? "Saving..." : editingMapping ? "Update" : "Create"}
             </button>
+            {editingMapping && (
+              <button
+                onClick={handleDelete}
+                className="flex items-center gap-1 rounded-md px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+                title="Delete mapping"
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete
+              </button>
+            )}
             <button
               onClick={() => setIsPanelOpen(false)}
               className="rounded-md px-4 py-2 text-sm text-gray-600 hover:text-gray-900"
@@ -216,40 +240,22 @@ export function RequesterMapping() {
             <select
               value={formRequesterId}
               onChange={(e) => setFormRequesterId(e.target.value)}
-              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none"
+              disabled={!!editingMapping}
+              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-500"
             >
               <option value="">Choose a requester...</option>
               {requesters.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.name} ({u.email})
+                  {u.name || u.email} ({u.email})
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Select Admin */}
+          {/* Select Flow Configuration */}
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-500">
-              Select Admin / Handler
-            </label>
-            <select
-              value={formAdminId}
-              onChange={(e) => setFormAdminId(e.target.value)}
-              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none"
-            >
-              <option value="">Choose an admin...</option>
-              {admins.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} ({u.email})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Select Workflow Config */}
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-500">
-              Workflow Configuration
+              Flow Configuration
             </label>
             <select
               value={formConfigId}
@@ -257,14 +263,14 @@ export function RequesterMapping() {
               className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none"
             >
               <option value="">Default</option>
-              {workflowConfigs.map((cfg) => (
+              {flowConfigs.map((cfg) => (
                 <option key={cfg.id} value={cfg.id}>
-                  {cfg.name} {cfg.is_default ? "(Default)" : ""}
+                  {cfg.name}
                 </option>
               ))}
             </select>
             <p className="mt-1 text-xs text-gray-400">
-              Assign a specific workflow template config to this requester
+              Assign a flow configuration to this requester
             </p>
           </div>
         </div>

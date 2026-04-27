@@ -222,14 +222,17 @@ export function FormAutoFill({
   const [requiredKeys, setRequiredKeys] = useState<Set<string>>(new Set());
   const [dropdownValues, setDropdownValues] = useState<DropdownValuesMap>({});
 
-  // Load required field config for current user's role
+  // Load required field config for current user's roles (multi-role)
   useEffect(() => {
     if (user) {
       workflowService
-        .getFormFieldConfig(user.role)
+        .getFormFieldConfig()
         .then((configs) => {
+          const userRoles = user.roles?.length ? user.roles : [user.role];
           const reqKeys = new Set(
-            configs.filter((c) => c.is_required).map((c) => c.field_key)
+            configs
+              .filter((c) => userRoles.includes(c.role) && c.is_required)
+              .map((c) => c.field_key)
           );
           setRequiredKeys(reqKeys);
         })
@@ -275,22 +278,22 @@ export function FormAutoFill({
   return (
     <div className="space-y-0">
       {/* Wizard header */}
-      <div className="flex items-center justify-between border-b border-gray-200 bg-gray-50 rounded-t-lg px-4 py-2.5">
+      <div className="flex items-center justify-between border-b border-gray-200 bg-gray-50 rounded-t-lg px-3 py-2">
         <button
           type="button"
           onClick={() => setActiveSectionIndex((i) => Math.max(0, i - 1))}
           disabled={activeSectionIndex === 0}
-          className="flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-600 hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="flex-shrink-0 flex items-center gap-0.5 rounded-md px-1.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
         >
-          <ChevronLeft className="h-4 w-4" />
-          Previous
+          <ChevronLeft className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Previous</span>
         </button>
 
-        <div className="text-center">
-          <h3 className="text-sm font-semibold text-gray-900">
+        <div className="text-center min-w-0 px-2">
+          <h3 className="text-xs sm:text-sm font-semibold text-gray-900 truncate">
             {currentSection.title}
           </h3>
-          <p className="text-xs text-gray-400">
+          <p className="text-[10px] sm:text-xs text-gray-400">
             {activeSectionIndex + 1} of {totalSections} &middot; {filledCount}/{currentSection.fields.length} filled
           </p>
         </div>
@@ -299,15 +302,15 @@ export function FormAutoFill({
           type="button"
           onClick={() => setActiveSectionIndex((i) => Math.min(totalSections - 1, i + 1))}
           disabled={activeSectionIndex === totalSections - 1}
-          className="flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-gray-600 hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="flex-shrink-0 flex items-center gap-0.5 rounded-md px-1.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
         >
-          Next
-          <ChevronRight className="h-4 w-4" />
+          <span className="hidden sm:inline">Next</span>
+          <ChevronRight className="h-3.5 w-3.5" />
         </button>
       </div>
 
       {/* Section dots */}
-      <div className="flex justify-center gap-1.5 py-2 bg-white border-b border-gray-100">
+      <div className="flex justify-center flex-wrap gap-1 py-2 bg-white border-b border-gray-100">
         {filteredSections.map((_, idx) => (
           <button
             key={idx}

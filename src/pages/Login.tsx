@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { LoginButton } from "../components/auth/LoginButton";
 import { useAuth } from "../hooks/useAuth";
 import { Loader } from "../components/common/Loader";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 const AUTH_BYPASS = import.meta.env.VITE_AUTH_BYPASS === "true";
 
@@ -60,6 +61,7 @@ function DevLoginForm() {
 
 export function Login() {
   const { authError, isLoading, isAuthenticated, user } = useAuth();
+  usePageTitle("Login");
 
   // While checking auth state, show loader
   if (isLoading) {
@@ -107,23 +109,8 @@ export function Login() {
         )}
 
         {/* Sign-in */}
-        <div className="flex flex-col items-center gap-6">
-          {AUTH_BYPASS ? (
-            <>
-              <DevLoginForm />
-              <div className="relative w-full">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-gray-200"></div>
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-white px-2 text-gray-500">Or use mockup</span>
-                </div>
-              </div>
-              <LoginButton />
-            </>
-          ) : (
-            <LoginButton />
-          )}
+        <div className="flex justify-center">
+          {AUTH_BYPASS ? <DevLoginForm /> : <LoginButton />}
         </div>
       </div>
     </div>

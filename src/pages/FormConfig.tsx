@@ -4,9 +4,12 @@ import { workflowService } from "../services/workflowService";
 import type { FormFieldConfig, CustomFieldDefinition } from "../types/workflow";
 import { PROCUREMENT_FORM_SECTIONS } from "../types/document";
 import { SlidePanel } from "../components/common/SlidePanel";
-import { ROLES } from "../utils/constants";
+import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 export function FormConfig() {
+  const { availableRoles, getRoleLabel } = useAuth();
+  usePageTitle("Form Config");
   const [configs, setConfigs] = useState<FormFieldConfig[]>([]);
   const [customFields, setCustomFields] = useState<CustomFieldDefinition[]>([]);
   const [loading, setLoading] = useState(true);
@@ -158,14 +161,27 @@ export function FormConfig() {
     setEditingDropdownField(fieldKey);
     setEditingDropdownLabel(fieldLabel);
     try {
-      const allDropdowns = await workflowService.getFieldDropdownValues();
-      const opts = (allDropdowns[fieldKey] || []).map((o) => ({
-        id: o.id,
-        option_value: o.option_value,
-        option_label: o.option_label,
-        sort_order: o.sort_order,
-      }));
-      setDropdownOptions(opts);
+      const customField = customFields.find((cf) => cf.field_key === fieldKey);
+      if (customField) {
+        // Custom field: load options from already-fetched customFields state
+        const opts = (customField.dropdown_options || []).map((o) => ({
+          id: o.id,
+          option_value: o.option_value,
+          option_label: o.option_label,
+          sort_order: o.sort_order,
+        }));
+        setDropdownOptions(opts);
+      } else {
+        // Standard field: fetch from field-dropdowns API
+        const allDropdowns = await workflowService.getFieldDropdownValues();
+        const opts = (allDropdowns[fieldKey] || []).map((o) => ({
+          id: o.id,
+          option_value: o.option_value,
+          option_label: o.option_label,
+          sort_order: o.sort_order,
+        }));
+        setDropdownOptions(opts);
+      }
     } catch {
       setDropdownOptions([]);
     }
@@ -175,22 +191,47 @@ export function FormConfig() {
     if (!editingDropdownField) return;
     setSavingDropdown(true);
     try {
-      for (const opt of dropdownOptions) {
-        if (opt.isDeleted && opt.id) {
-          await workflowService.deleteFieldDropdownValue(opt.id);
-        } else if (opt.isNew && !opt.isDeleted) {
-          await workflowService.createFieldDropdownValue({
-            field_key: editingDropdownField,
-            option_value: opt.option_value,
-            option_label: opt.option_label,
-            sort_order: opt.sort_order,
-          });
-        } else if (opt.id && !opt.isDeleted) {
-          await workflowService.updateFieldDropdownValue(opt.id, {
-            option_value: opt.option_value,
-            option_label: opt.option_label,
-            sort_order: opt.sort_order,
-          });
+      const customField = customFields.find((cf) => cf.field_key === editingDropdownField);
+      if (customField) {
+        // Custom field: use custom dropdown option APIs
+        for (const opt of dropdownOptions) {
+          if (opt.isDeleted && opt.id) {
+            await workflowService.deleteDropdownOption(opt.id);
+          } else if (opt.isNew && !opt.isDeleted) {
+            await workflowService.addDropdownOption(customField.id, {
+              option_value: opt.option_value,
+              option_label: opt.option_label,
+              sort_order: opt.sort_order,
+            });
+          } else if (opt.id && !opt.isDeleted && !opt.isNew) {
+            await workflowService.updateDropdownOption(opt.id, {
+              option_value: opt.option_value,
+              option_label: opt.option_label,
+              sort_order: opt.sort_order,
+            });
+          }
+        }
+        // Refresh to update customFields state with new options
+        fetchConfigs();
+      } else {
+        // Standard field: existing logic
+        for (const opt of dropdownOptions) {
+          if (opt.isDeleted && opt.id) {
+            await workflowService.deleteFieldDropdownValue(opt.id);
+          } else if (opt.isNew && !opt.isDeleted) {
+            await workflowService.createFieldDropdownValue({
+              field_key: editingDropdownField,
+              option_value: opt.option_value,
+              option_label: opt.option_label,
+              sort_order: opt.sort_order,
+            });
+          } else if (opt.id && !opt.isDeleted) {
+            await workflowService.updateFieldDropdownValue(opt.id, {
+              option_value: opt.option_value,
+              option_label: opt.option_label,
+              sort_order: opt.sort_order,
+            });
+          }
         }
       }
       setEditingDropdownField(null);
@@ -243,17 +284,17 @@ export function FormConfig() {
 
       {/* Role tabs */}
       <div className="flex gap-1 mb-3 flex-shrink-0 flex-wrap">
-        {ROLES.map((role) => (
+        {availableRoles.map((r) => (
           <button
-            key={role}
-            onClick={() => setActiveRole(role)}
+            key={r.key}
+            onClick={() => setActiveRole(r.key)}
             className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-              activeRole === role
+              activeRole === r.key
                 ? "bg-blue-600 text-white"
                 : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"
             }`}
           >
-            {role}
+            {r.label}
           </button>
         ))}
       </div>
@@ -263,7 +304,7 @@ export function FormConfig() {
         <div className="rounded-lg bg-white shadow-sm border border-gray-200 flex flex-col">
           <div className="border-b border-gray-200 px-4 py-2.5">
             <h2 className="text-sm font-semibold text-gray-900">
-              Required Fields for {activeRole}
+              Required Fields for {getRoleLabel(activeRole)}
             </h2>
             <p className="text-xs text-gray-500">{roleConfigs.length} fields configured</p>
           </div>

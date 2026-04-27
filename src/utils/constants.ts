@@ -20,13 +20,17 @@ export const WORKFLOW_STATUS_COLORS: Record<string, { bg: string; text: string }
   CLOSED: { bg: "bg-gray-200", text: "text-gray-600" },
 };
 
-export const ROLES = ["ADMIN", "REQUESTER", "CONTRACTS", "BUYER", "REQUESTER_APPROVER", "VENDOR", "COST_CONTROLLER", "GOVERNANCE"] as const;
+export const SUCCESS_MESSAGES = {
+  SCREEN_ACCESS_SAVED: "Screen access saved!",
+  BLUEPRINT_CONFIG_SAVED: "Blueprint config saved!",
+  CONFIG_RENAMED: "Config renamed!",
+  CHANGES_SAVED: "Changes saved!",
+};
 
 export const CATEGORY_COLORS: Record<string, { bg: string; text: string; border: string; headerBg: string }> = {
   Contracts:              { bg: "bg-blue-50",   text: "text-blue-700",   border: "border-blue-200",   headerBg: "bg-blue-600" },
   Buyer:                  { bg: "bg-amber-50",  text: "text-amber-700",  border: "border-amber-200",  headerBg: "bg-amber-600" },
   "Requester/Approver":   { bg: "bg-purple-50", text: "text-purple-700", border: "border-purple-200", headerBg: "bg-purple-600" },
-  Vendor:                 { bg: "bg-teal-50",   text: "text-teal-700",   border: "border-teal-200",   headerBg: "bg-teal-600" },
   "Cost Controller":      { bg: "bg-rose-50",   text: "text-rose-700",   border: "border-rose-200",   headerBg: "bg-rose-600" },
   Governance:             { bg: "bg-indigo-50", text: "text-indigo-700", border: "border-indigo-200", headerBg: "bg-indigo-600" },
 };

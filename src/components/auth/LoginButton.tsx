@@ -5,7 +5,7 @@ export function LoginButton() {
 
   return (
     <button
-      onClick={login}
+      onClick={() => login()}
       className="flex items-center gap-3 rounded-lg bg-blue-600 px-6 py-3 text-lg font-semibold text-white hover:bg-blue-700 transition-colors"
     >
       <svg className="h-6 w-6" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">

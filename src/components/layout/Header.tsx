@@ -18,8 +18,8 @@ export function Header() {
         >
           <Menu className="h-5 w-5" />
         </button>
-        <img src="/murphy-logo.png" alt="Murphy" className="h-8 w-auto" />
-        <span className="text-lg font-bold text-gray-900">FlowAgent</span>
+        <img src={import.meta.env.BASE_URL + "murphy-logo.png"} alt="Murphy" className="h-8 w-auto" />
+        <span className="text-lg font-bold text-blue-600">FlowAgent</span>
       </div>
 
       {user && (

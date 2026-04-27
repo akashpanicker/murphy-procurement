@@ -3,17 +3,27 @@ import { useMsal, useIsAuthenticated } from "@azure/msal-react";
 import { InteractionStatus } from "@azure/msal-browser";
 import { AuthUser, UserRole } from "../types/auth";
 import { authService } from "../services/authService";
+import api from "../services/api";
 
 const AUTH_BYPASS = import.meta.env.VITE_AUTH_BYPASS === "true";
+
+interface RoleOption {
+  key: string;
+  label: string;
+}
 
 interface AuthContextType {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   authError: string | null;
+  accessibleScreens: string[];
+  availableRoles: RoleOption[];
   login: (email?: string) => void;
   logout: () => void;
   hasRole: (...roles: UserRole[]) => boolean;
+  hasScreenAccess: (screen: string) => boolean;
+  getRoleLabel: (key: string) => string;
 }
 
 export const AuthContext = createContext<AuthContextType>({
@@ -21,9 +31,13 @@ export const AuthContext = createContext<AuthContextType>({
   isLoading: true,
   isAuthenticated: false,
   authError: null,
+  accessibleScreens: [],
+  availableRoles: [],
   login: () => {},
   logout: () => {},
   hasRole: () => false,
+  hasScreenAccess: () => false,
+  getRoleLabel: (key) => key,
 });
 
 // ---------------------------------------------------------------------------
@@ -32,54 +46,78 @@ export const AuthContext = createContext<AuthContextType>({
 function BypassAuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [accessibleScreens, setAccessibleScreens] = useState<string[]>([]);
+  const [availableRoles, setAvailableRoles] = useState<RoleOption[]>([]);
 
-  const mockUser: AuthUser = {
-    id: 1,
-    email: "admin@example.com",
-    name: "Local Admin",
-    role: UserRole.ADMIN,
-    roles: [UserRole.ADMIN],
-    manager_id: null,
-    azure_ad_id: "mock-id",
-    is_active: true,
-    created_at: new Date().toISOString(),
-  };
+  const fetchScreens = useCallback(async () => {
+    try {
+      const res = await api.get<string[]>("/screen-access/my-screens");
+      setAccessibleScreens(res.data);
+    } catch {
+      if (AUTH_BYPASS) {
+        setAccessibleScreens(["/dashboard", "/upload", "/history", "/admin/users", "/admin/requester-mapping", "/admin/form-config", "/admin/workflow-config", "/admin/screen-access", "/admin/email-setup", "/reports/procurement"]);
+      } else {
+        setAccessibleScreens(["/dashboard"]);
+      }
+    }
+  }, []);
+
+  const fetchRoles = useCallback(async () => {
+    try {
+      const res = await api.get<RoleOption[]>("/roles/");
+      setAvailableRoles(res.data);
+    } catch {
+      if (AUTH_BYPASS) {
+        setAvailableRoles([
+          { key: "ADMIN", label: "Admin" },
+          { key: "MANAGER", label: "Manager" },
+          { key: "REQUESTER", label: "Requester" },
+          { key: "BUYER", label: "Buyer" },
+          { key: "CONTRACTS", label: "Contracts" }
+        ]);
+      } else {
+        setAvailableRoles([]);
+      }
+    }
+  }, []);
+
+  const getRoleLabel = useCallback(
+    (key: string) => {
+      const found = availableRoles.find((r) => r.key === key);
+      return found ? found.label : key;
+    },
+    [availableRoles]
+  );
 
   const login = useCallback(async (email?: string) => {
-    // If no email provided, use mock admin
-    const targetEmail = email || "admin@example.com";
-    
+    if (!email) return;
     try {
       const res = await fetch(
         `${import.meta.env.VITE_API_URL || "/api"}/auth/dev-login`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: targetEmail }),
+          body: JSON.stringify({ email }),
         }
-      ).catch(() => null); // Catch network errors if backend is down
-
-      if (res && res.ok) {
-        const data = await res.json();
-        sessionStorage.setItem("auth_token", data.access_token);
-        const me = await authService.getMe();
-        setUser(me);
-      } else {
-        // Fallback to mock user if backend is down or returns error
-        console.warn("Backend not available, using mock user");
-        setUser(mockUser);
-        sessionStorage.setItem("auth_token", "mock-token");
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Dev login failed");
       }
+      const data = await res.json();
+      sessionStorage.setItem("auth_token", data.access_token);
+      const me = await authService.getMe();
+      setUser(me);
     } catch (err) {
-      console.warn("Dev login failed, falling back to mock:", err);
-      setUser(mockUser);
-      sessionStorage.setItem("auth_token", "mock-token");
+      sessionStorage.removeItem("auth_token");
+      throw err;
     }
   }, []);
 
   const logout = useCallback(() => {
     sessionStorage.removeItem("auth_token");
     setUser(null);
+    setAccessibleScreens([]);
   }, []);
 
   const hasRole = useCallback(
@@ -92,37 +130,78 @@ function BypassAuthProvider({ children }: { children: ReactNode }) {
     [user]
   );
 
-  // On mount, try to restore session from existing token
+  const hasScreenAccess = useCallback(
+    (screen: string) => accessibleScreens.includes(screen),
+    [accessibleScreens]
+  );
+
+  // On mount, try to restore session from existing token OR auto-login in dev
   useEffect(() => {
     const restore = async () => {
       const token = sessionStorage.getItem("auth_token");
       if (!token) {
-        setIsLoading(false);
+        // Auto-login for local development if AUTH_BYPASS is true
+        try {
+          await login("admin@murphy.local");
+          // Successfully logged in, screens/roles will be fetched by the other useEffect
+        } catch (err) {
+          console.error("Auto-login failed, using mock user:", err);
+          // If backend is down, use a mock user so the UI can still be worked on
+          setUser({
+            id: 1,
+            email: "admin@murphy.local",
+            name: "Local Admin",
+            role: UserRole.ADMIN,
+            roles: [UserRole.ADMIN],
+            manager_id: null,
+            azure_ad_id: "mock-id",
+            is_active: true,
+            created_at: new Date().toISOString(),
+          });
+          setAccessibleScreens(["/dashboard", "/upload", "/history", "/admin/users", "/admin/requester-mapping", "/admin/form-config", "/admin/workflow-config", "/admin/screen-access", "/admin/email-setup", "/reports/procurement"]);
+        } finally {
+          setIsLoading(false);
+        }
         return;
       }
-
-      if (token === "mock-token") {
-        setUser(mockUser);
-        setIsLoading(false);
-        return;
-      }
-
       try {
         const me = await authService.getMe();
         setUser(me);
       } catch {
-        // If it was a real token but backend is gone, use mock
-        setUser(mockUser);
+        sessionStorage.removeItem("auth_token");
+        // Fallback to mock if restore fails in bypass mode
+        if (AUTH_BYPASS) {
+           setUser({
+            id: 1,
+            email: "admin@murphy.local",
+            name: "Local Admin",
+            role: UserRole.ADMIN,
+            roles: [UserRole.ADMIN],
+            manager_id: null,
+            azure_ad_id: "mock-id",
+            is_active: true,
+            created_at: new Date().toISOString(),
+          });
+          setAccessibleScreens(["/dashboard", "/upload", "/history", "/admin/users", "/admin/requester-mapping", "/admin/form-config", "/admin/workflow-config", "/admin/screen-access", "/admin/email-setup", "/reports/procurement"]);
+        }
       } finally {
         setIsLoading(false);
       }
     };
     restore();
-  }, []);
+  }, [login]);
+
+  // Fetch accessible screens and roles whenever user changes
+  useEffect(() => {
+    if (user) {
+      fetchScreens();
+      fetchRoles();
+    }
+  }, [user, fetchScreens, fetchRoles]);
 
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, isAuthenticated: !!user, authError: null, login, logout, hasRole }}
+      value={{ user, isLoading, isAuthenticated: !!user, authError: null, accessibleScreens, availableRoles, login, logout, hasRole, hasScreenAccess, getRoleLabel }}
     >
       {children}
     </AuthContext.Provider>
@@ -141,8 +220,36 @@ function MsalAuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [accessibleScreens, setAccessibleScreens] = useState<string[]>([]);
+  const [availableRoles, setAvailableRoles] = useState<RoleOption[]>([]);
   const isRefreshing = useRef(false);
   const tokenExpiresAt = useRef<number>(0);
+
+  const fetchScreens = useCallback(async () => {
+    try {
+      const res = await api.get<string[]>("/screen-access/my-screens");
+      setAccessibleScreens(res.data);
+    } catch {
+      setAccessibleScreens(["/dashboard"]);
+    }
+  }, []);
+
+  const fetchRoles = useCallback(async () => {
+    try {
+      const res = await api.get<RoleOption[]>("/roles/");
+      setAvailableRoles(res.data);
+    } catch {
+      setAvailableRoles([]);
+    }
+  }, []);
+
+  const getRoleLabel = useCallback(
+    (key: string) => {
+      const found = availableRoles.find((r) => r.key === key);
+      return found ? found.label : key;
+    },
+    [availableRoles]
+  );
 
   // Silently acquire a token (or refresh it) — stores idToken for backend
   const acquireTokenSilently = useCallback(
@@ -207,6 +314,7 @@ function MsalAuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem("auth_token");
     setUser(null);
     setAuthError(null);
+    setAccessibleScreens([]);
     instance.logoutRedirect({ postLogoutRedirectUri: window.location.origin });
   }, [instance]);
 
@@ -218,6 +326,11 @@ function MsalAuthProvider({ children }: { children: ReactNode }) {
       return roles.some((r) => userRoles.includes(r));
     },
     [user]
+  );
+
+  const hasScreenAccess = useCallback(
+    (screen: string) => accessibleScreens.includes(screen),
+    [accessibleScreens]
   );
 
   // On mount / when auth state changes: restore session
@@ -246,6 +359,14 @@ function MsalAuthProvider({ children }: { children: ReactNode }) {
 
     restoreSession();
   }, [isAuthenticated, inProgress, acquireTokenSilently]);
+
+  // Fetch accessible screens and roles whenever user changes
+  useEffect(() => {
+    if (user) {
+      fetchScreens();
+      fetchRoles();
+    }
+  }, [user, fetchScreens, fetchRoles]);
 
   // Auto-refresh token every 50 minutes
   useEffect(() => {
@@ -286,7 +407,7 @@ function MsalAuthProvider({ children }: { children: ReactNode }) {
   }, [isAuthenticated, acquireTokenSilently]);
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, authError, login, logout, hasRole }}>
+    <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, authError, accessibleScreens, availableRoles, login, logout, hasRole, hasScreenAccess, getRoleLabel }}>
       {children}
     </AuthContext.Provider>
   );

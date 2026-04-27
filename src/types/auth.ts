@@ -2,14 +2,15 @@ export interface AuthUser {
   id: number;
   email: string;
   name: string;
-  role: UserRole;
-  roles: UserRole[];
+  role: string;
+  roles: string[];
   manager_id: number | null;
   azure_ad_id: string | null;
   is_active: boolean;
   created_at: string;
 }
 
+// Well-known role constants used in specific business logic (ADMIN bypass, REQUESTER dashboard)
 export enum UserRole {
   ADMIN = "ADMIN",
   MANAGER = "MANAGER",

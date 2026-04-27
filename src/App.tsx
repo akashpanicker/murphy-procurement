@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { MsalProvider } from "@azure/msal-react";
 import {
   PublicClientApplication,
@@ -18,8 +18,11 @@ import { RequesterHistory } from "./pages/RequesterHistory";
 import { UserManagement } from "./pages/UserManagement";
 import { RequesterMapping } from "./pages/RequesterMapping";
 import { WorkflowView } from "./pages/WorkflowView";
-import { WorkflowConfig } from "./pages/WorkflowConfig";
 import { FormConfig } from "./pages/FormConfig";
+import { ScreenAccess } from "./pages/ScreenAccess";
+import { EmailSetup } from "./pages/EmailSetup";
+import { WorkflowConfig } from "./pages/WorkflowConfig";
+import { ProcurementReport } from "./pages/ProcurementReport";
 import { NotFound } from "./pages/NotFound";
 import { TaskAction } from "./pages/TaskAction";
 import { decodeEnv } from "./utils/env";
@@ -79,9 +82,9 @@ msalInstance.addEventCallback((event) => {
 
 function AppRoutes() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <Routes>
-        <Route path="/" element={<Login />} />
+        <Route path="/" element={AUTH_BYPASS ? <Navigate to="/dashboard" replace /> : <Login />} />
 
         <Route
           element={
@@ -100,7 +103,7 @@ function AppRoutes() {
           <Route
             path="/admin/users"
             element={
-              <ProtectedRoute roles={[UserRole.ADMIN]}>
+              <ProtectedRoute screen="/admin/users">
                 <UserManagement />
               </ProtectedRoute>
             }
@@ -108,24 +111,48 @@ function AppRoutes() {
           <Route
             path="/admin/requester-mapping"
             element={
-              <ProtectedRoute roles={[UserRole.ADMIN, UserRole.CONTRACTS, UserRole.BUYER, UserRole.REQUESTER_APPROVER, UserRole.VENDOR, UserRole.COST_CONTROLLER, UserRole.GOVERNANCE]}>
+              <ProtectedRoute screen="/admin/requester-mapping">
                 <RequesterMapping />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/workflow-config"
-            element={
-              <ProtectedRoute roles={[UserRole.ADMIN, UserRole.CONTRACTS, UserRole.BUYER, UserRole.REQUESTER_APPROVER, UserRole.VENDOR, UserRole.COST_CONTROLLER, UserRole.GOVERNANCE]}>
-                <WorkflowConfig />
               </ProtectedRoute>
             }
           />
           <Route
             path="/admin/form-config"
             element={
-              <ProtectedRoute roles={[UserRole.ADMIN, UserRole.CONTRACTS, UserRole.BUYER, UserRole.REQUESTER_APPROVER, UserRole.VENDOR, UserRole.COST_CONTROLLER, UserRole.GOVERNANCE]}>
+              <ProtectedRoute screen="/admin/form-config">
                 <FormConfig />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/workflow-config"
+            element={
+              <ProtectedRoute screen="/admin/workflow-config">
+                <WorkflowConfig />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/screen-access"
+            element={
+              <ProtectedRoute screen="/admin/screen-access">
+                <ScreenAccess />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/email-setup"
+            element={
+              <ProtectedRoute screen="/admin/email-setup">
+                <EmailSetup />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/reports/procurement"
+            element={
+              <ProtectedRoute screen="/reports/procurement">
+                <ProcurementReport />
               </ProtectedRoute>
             }
           />

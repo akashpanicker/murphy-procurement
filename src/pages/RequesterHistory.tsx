@@ -3,9 +3,11 @@ import { Link } from "react-router-dom";
 import { History } from "lucide-react";
 import { useWorkflows } from "../hooks/useWorkflow";
 import { WorkflowStatus } from "../types/workflow";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 export function RequesterHistory() {
   const { workflows, loading, error } = useWorkflows();
+  usePageTitle("History");
 
   const completedWorkflows = useMemo(
     () => workflows.filter((w) => w.status === WorkflowStatus.CLOSED),

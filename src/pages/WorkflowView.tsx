@@ -19,6 +19,7 @@ import { workflowService } from "../services/workflowService";
 import { UserRole } from "../types/auth";
 import type { Document } from "../types/document";
 import type { Task } from "../types/workflow";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 type ViewTab = "kanban" | "workflow" | "gantt" | "documents" | "comments";
 
@@ -35,6 +36,7 @@ export function WorkflowView() {
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const { workflow, loading, error, refetch } = useWorkflow(Number(id));
+  usePageTitle("Workflow");
 
   const initialTab = (searchParams.get("tab") as ViewTab) || "kanban";
   const [activeTab, setActiveTab] = useState<ViewTab>(initialTab);

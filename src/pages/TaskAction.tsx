@@ -2,15 +2,15 @@ import { useEffect, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { CheckCircle, XCircle, Loader2 } from "lucide-react";
 import api from "../services/api";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 export function TaskAction() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token");
+  usePageTitle("Task Action");
 
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
   const [message, setMessage] = useState("");
-  const [taskId, setTaskId] = useState<number | null>(null);
-  const [workflowId, setWorkflowId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!token) {
@@ -29,7 +29,6 @@ export function TaskAction() {
 
         setStatus("success");
         setMessage(res.data.message);
-        setTaskId(res.data.task_id);
       } catch (err: unknown) {
         setStatus("error");
         if (err && typeof err === "object" && "response" in err) {

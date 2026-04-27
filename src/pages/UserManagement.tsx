@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import { Users, Plus, Search } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Users, Plus, Search, Pencil, RefreshCw } from "lucide-react";
 import { SlidePanel } from "../components/common/SlidePanel";
 import { userService } from "../services/userService";
 import { type User } from "../types/user";
-import { UserRole } from "../types/auth";
-import { ROLES } from "../utils/constants";
+import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 interface AzureADResult {
   id: string;
@@ -13,9 +13,16 @@ interface AzureADResult {
 }
 
 export function UserManagement() {
+  const { availableRoles, getRoleLabel } = useAuth();
+  usePageTitle("User Management");
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Sync state
+  const [syncing, setSyncing] = useState(false);
+  const [syncResult, setSyncResult] = useState<string | null>(null);
+  const syncResultTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Panel state
   const [isPanelOpen, setIsPanelOpen] = useState(false);
@@ -25,7 +32,7 @@ export function UserManagement() {
   const [azureSearch, setAzureSearch] = useState("");
   const [azureResults, setAzureResults] = useState<AzureADResult[]>([]);
   const [selectedAzureUser, setSelectedAzureUser] = useState<AzureADResult | null>(null);
-  const [formRoles, setFormRoles] = useState<string[]>([UserRole.REQUESTER]);
+  const [formRoles, setFormRoles] = useState<string[]>(["REQUESTER"]);
   const [formManagerId, setFormManagerId] = useState<string>("");
   const [searching, setSearching] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -47,12 +54,32 @@ export function UserManagement() {
     fetchUsers();
   }, [fetchUsers]);
 
+  const handleSyncFlowAgentIds = async () => {
+    if (syncing) return;
+    setSyncing(true);
+    setSyncResult(null);
+    if (syncResultTimer.current) clearTimeout(syncResultTimer.current);
+    try {
+      const result = await userService.syncFlowAgentIds();
+      setSyncResult(`Synced: ${result.updated} updated of ${result.total_fa_users} FlowAgent users`);
+      await fetchUsers();
+    } catch (err) {
+      setSyncResult(err instanceof Error ? err.message : "Sync failed");
+    } finally {
+      setSyncing(false);
+      syncResultTimer.current = setTimeout(() => setSyncResult(null), 4000);
+    }
+  };
+
   const handleSearchAzureAD = async () => {
     if (!azureSearch.trim()) return;
     setSearching(true);
     try {
       const results = await userService.searchAzureAD(azureSearch);
       setAzureResults(results);
+      if (results.length === 1) {
+        setSelectedAzureUser(results[0]);
+      }
     } catch {
       setAzureResults([]);
     } finally {
@@ -65,7 +92,7 @@ export function UserManagement() {
     setAzureSearch("");
     setAzureResults([]);
     setSelectedAzureUser(null);
-    setFormRoles([UserRole.REQUESTER]);
+    setFormRoles(["REQUESTER"]);
     setFormManagerId("");
     setIsPanelOpen(true);
   };
@@ -92,14 +119,14 @@ export function UserManagement() {
       if (editingUser) {
         await userService.update(editingUser.id, {
           roles: formRoles,
-          role: formRoles[0] || UserRole.REQUESTER,
+          role: formRoles[0] || "REQUESTER",
           manager_id: formManagerId ? Number(formManagerId) : undefined,
         });
       } else if (selectedAzureUser) {
         await userService.create({
           email: selectedAzureUser.mail,
           name: selectedAzureUser.displayName,
-          role: formRoles[0] || UserRole.REQUESTER,
+          role: formRoles[0] || "REQUESTER",
           roles: formRoles,
           manager_id: formManagerId ? Number(formManagerId) : undefined,
           azure_ad_id: selectedAzureUser.id,
@@ -117,7 +144,7 @@ export function UserManagement() {
   const managers = users.filter(
     (u) => {
       const roles = u.roles?.length ? u.roles : [u.role];
-      return roles.includes(UserRole.ADMIN) || roles.includes("ADMIN");
+      return roles.includes("ADMIN");
     },
   );
 
@@ -129,13 +156,27 @@ export function UserManagement() {
           <Users className="h-6 w-6 text-blue-600" />
           <h1 className="text-2xl font-bold text-gray-900">User Management</h1>
         </div>
-        <button
-          onClick={openAddPanel}
-          className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-        >
-          <Plus className="h-4 w-4" />
-          Add User
-        </button>
+        <div className="flex items-center gap-2">
+          {syncResult && (
+            <span className="text-xs text-gray-600 bg-gray-100 rounded px-2 py-1">{syncResult}</span>
+          )}
+          <button
+            onClick={handleSyncFlowAgentIds}
+            disabled={syncing}
+            className="flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+            title="Sync FlowAgent User IDs"
+          >
+            <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? "Syncing..." : "Sync FA IDs"}
+          </button>
+          <button
+            onClick={openAddPanel}
+            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            <Plus className="h-4 w-4" />
+            Add User
+          </button>
+        </div>
       </div>
 
       {/* Error */}
@@ -159,14 +200,13 @@ export function UserManagement() {
                   <th className="whitespace-nowrap px-6 py-3 font-medium text-gray-500">Name</th>
                   <th className="whitespace-nowrap px-6 py-3 font-medium text-gray-500">Email</th>
                   <th className="whitespace-nowrap px-6 py-3 font-medium text-gray-500">Roles</th>
-                  <th className="whitespace-nowrap px-6 py-3 font-medium text-gray-500">Manager</th>
                   <th className="whitespace-nowrap px-6 py-3 font-medium text-gray-500">Status</th>
+                  <th className="whitespace-nowrap px-6 py-3 font-medium text-gray-500">FlowAgent ID</th>
                   <th className="whitespace-nowrap px-6 py-3 font-medium text-gray-500">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {users.map((u) => {
-                  const manager = managers.find((m) => m.id === u.manager_id);
                   const displayRoles = u.roles?.length ? u.roles : [u.role];
                   return (
                     <tr key={u.id} className="hover:bg-gray-50 transition-colors">
@@ -179,13 +219,10 @@ export function UserManagement() {
                               key={r}
                               className="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700"
                             >
-                              {r}
+                              {getRoleLabel(r)}
                             </span>
                           ))}
                         </div>
-                      </td>
-                      <td className="whitespace-nowrap px-6 py-4 text-gray-600">
-                        {manager?.name ?? "\u2014"}
                       </td>
                       <td className="whitespace-nowrap px-6 py-4">
                         <span
@@ -198,12 +235,16 @@ export function UserManagement() {
                           {u.is_active ? "Active" : "Inactive"}
                         </span>
                       </td>
+                      <td className="whitespace-nowrap px-6 py-4 text-gray-600">
+                        {u.flowagent_user_id ?? "\u2014"}
+                      </td>
                       <td className="whitespace-nowrap px-6 py-4">
                         <button
                           onClick={() => openEditPanel(u)}
-                          className="text-sm font-medium text-blue-600 hover:text-blue-700"
+                          className="rounded p-1 text-gray-400 hover:text-blue-600 hover:bg-blue-50"
+                          title="Edit user"
                         >
-                          Edit
+                          <Pencil className="h-4 w-4" />
                         </button>
                       </td>
                     </tr>
@@ -305,18 +346,18 @@ export function UserManagement() {
           <div>
             <label className="mb-2 block text-xs font-medium text-gray-500">Roles</label>
             <div className="grid grid-cols-2 gap-2">
-              {ROLES.map((r) => (
+              {availableRoles.map((r) => (
                 <label
-                  key={r}
+                  key={r.key}
                   className="flex items-center gap-2 rounded-md border border-gray-200 px-3 py-2 cursor-pointer hover:bg-gray-50"
                 >
                   <input
                     type="checkbox"
-                    checked={formRoles.includes(r)}
-                    onChange={() => toggleRole(r)}
+                    checked={formRoles.includes(r.key)}
+                    onChange={() => toggleRole(r.key)}
                     className="h-4 w-4 rounded border-gray-300 text-blue-600"
                   />
-                  <span className="text-sm text-gray-700">{r}</span>
+                  <span className="text-sm text-gray-700">{r.label}</span>
                 </label>
               ))}
             </div>

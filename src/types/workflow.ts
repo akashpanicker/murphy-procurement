@@ -72,6 +72,7 @@ export interface WorkflowListItem {
   current_owner?: string | null;
   days_pending?: number | null;
   due_date?: string | null;
+  flowagent_workflow_id?: number | null;
 }
 
 export interface RequestComment {
@@ -123,6 +124,7 @@ export interface WorkflowConfig {
   is_default: boolean;
   is_active: boolean;
   step_count: number;
+  flowagent_blueprint_id: number | null;
 }
 
 export interface CustomFieldDefinition {
@@ -143,4 +145,45 @@ export interface DropdownOption {
   option_label: string;
   sort_order: number;
   is_active: boolean;
+}
+
+export interface FlowagentTemplate {
+  id: number;
+  workflow_name: string;
+  is_active: boolean;
+  is_archive: boolean | null;
+  template_status: string;
+  categories: FlowagentTemplateCategory[];
+}
+
+export interface FlowagentTemplateCategory {
+  category_id: number;
+  category_name: string;
+  is_active: boolean;
+  tasks: FlowagentTemplateTask[];
+}
+
+export interface FlowagentTemplateTask {
+  task_id: number;
+  task_name: string;
+  task_type: string;
+  task_status: string;
+  task_description?: string;
+  task_owner_id: number | null;
+  category_id: number;
+  dependent_ids: number[];
+  is_active: boolean;
+}
+
+export interface BlueprintTaskConfig {
+  id?: number;
+  fa_task_id: number;
+  fa_category_id: number;
+  task_name: string;
+  category_name: string;
+  owner_id: number | null;
+  owner_name?: string | null;
+  duration_days: number;
+  is_active: boolean;
+  dependent_fa_task_ids?: number[] | null;
 }

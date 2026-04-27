@@ -13,6 +13,8 @@ interface RequiredFieldsPopupProps {
   onSave: () => Promise<void>;
 }
 
+type DropdownValuesMap = Record<string, { option_value: string; option_label: string }[]>;
+
 export function RequiredFieldsPopup({
   isOpen,
   onClose,
@@ -24,17 +26,47 @@ export function RequiredFieldsPopup({
   const [configs, setConfigs] = useState<FormFieldConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [dropdownValues, setDropdownValues] = useState<DropdownValuesMap>({});
+
+  const userRoles = user?.roles?.length ? user.roles : user?.role ? [user.role] : [];
 
   useEffect(() => {
     if (isOpen && user) {
       setLoading(true);
       workflowService
-        .getFormFieldConfig(user.role)
-        .then((data) => setConfigs(data.filter((c) => c.is_required)))
+        .getFormFieldConfig()
+        .then((data) => {
+          const roleConfigs = data.filter((c) => userRoles.includes(c.role) && c.is_required);
+          // Deduplicate by field_key — multi-role users may see same field from multiple roles
+          const seen = new Set<string>();
+          setConfigs(roleConfigs.filter((c) => {
+            if (seen.has(c.field_key)) return false;
+            seen.add(c.field_key);
+            return true;
+          }));
+        })
         .catch(() => {})
         .finally(() => setLoading(false));
     }
   }, [isOpen, user]);
+
+  useEffect(() => {
+    if (isOpen) {
+      workflowService
+        .getFieldDropdownValues()
+        .then((data) => {
+          const mapped: DropdownValuesMap = {};
+          for (const [key, values] of Object.entries(data)) {
+            mapped[key] = values.map((v) => ({
+              option_value: v.option_value,
+              option_label: v.option_label,
+            }));
+          }
+          setDropdownValues(mapped);
+        })
+        .catch(() => {});
+    }
+  }, [isOpen]);
 
   const handleChange = (key: string, value: string) => {
     onChange({ ...fields, [key]: value });
@@ -80,14 +112,14 @@ export function RequiredFieldsPopup({
     <SlidePanel
       isOpen={isOpen}
       onClose={onClose}
-      title={`Required Fields (${user?.role || ""})`}
+      title={`Required Fields (${userRoles.join(", ") || ""})`}
       width="md"
       footer={
         <div className="flex items-center justify-between">
           <span className={`text-xs ${showValidation && missingCount > 0 ? "text-red-600 font-medium" : "text-gray-500"}`}>
             {missingCount > 0
               ? showValidation
-                ? `Please fill all ${missingCount} required field(s) before saving.`
+                ? `Please fill all ${missingCount} required field(s).`
                 : `${missingCount} field(s) still empty`
               : "All required fields filled"}
           </span>
@@ -97,7 +129,7 @@ export function RequiredFieldsPopup({
               disabled={saving}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
-              {saving ? "Saving..." : "Save"}
+              {saving ? "Applying..." : "Done"}
             </button>
             <button
               onClick={onClose}
@@ -144,6 +176,31 @@ export function RequiredFieldsPopup({
                           {label} <span className="text-red-500">*</span>
                         </span>
                       </label>
+                    );
+                  }
+
+                  if (fieldDef?.type === "dropdown") {
+                    const options = dropdownValues[cfg.field_key] || [];
+                    return (
+                      <div key={cfg.field_key}>
+                        <label className="mb-1 block text-xs font-medium text-gray-600">
+                          {label} <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                          value={value}
+                          onChange={(e) => handleChange(cfg.field_key, e.target.value)}
+                          className={`w-full rounded-md border px-3 py-2 text-sm text-gray-900 ${
+                            isEmpty ? "border-red-300 bg-red-50/30" : "border-gray-300 bg-white"
+                          } focus:border-blue-500 focus:outline-none`}
+                        >
+                          <option value="">-- Select --</option>
+                          {options.map((opt) => (
+                            <option key={opt.option_value} value={opt.option_value}>
+                              {opt.option_label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     );
                   }
 

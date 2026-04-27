@@ -3,7 +3,6 @@ import { Send } from "lucide-react";
 import { workflowService } from "../../services/workflowService";
 import { useAuth } from "../../hooks/useAuth";
 import { getInitials } from "../../utils/helpers";
-import { UserRole } from "../../types/auth";
 import type { RequestComment } from "../../types/workflow";
 
 interface CommentsPanelProps {
@@ -12,13 +11,12 @@ interface CommentsPanelProps {
   workflowOwnerName?: string;
 }
 
-export function CommentsPanel({ workflowId, workflowOwnerId, workflowOwnerName }: CommentsPanelProps) {
+export function CommentsPanel({ workflowId }: CommentsPanelProps) {
   const { user } = useAuth();
   const [comments, setComments] = useState<RequestComment[]>([]);
   const [loading, setLoading] = useState(true);
   const [newComment, setNewComment] = useState("");
   const [sending, setSending] = useState(false);
-  const [visibleTo, setVisibleTo] = useState<string>("all");
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [mentionableUsers, setMentionableUsers] = useState<Array<{ id: number; name: string }>>([]);
@@ -28,10 +26,6 @@ export function CommentsPanel({ workflowId, workflowOwnerId, workflowOwnerName }
   const [mentionStartPos, setMentionStartPos] = useState(0);
   const [selectedIdx, setSelectedIdx] = useState(0);
 
-  const userRoles = user?.roles?.length ? user.roles : user?.role ? [user.role] : [];
-  const isAdmin = userRoles.includes(UserRole.ADMIN) || userRoles.some((r) =>
-    ["CONTRACTS", "BUYER", "REQUESTER_APPROVER", "VENDOR", "COST_CONTROLLER", "GOVERNANCE"].includes(r)
-  );
 
   const fetchComments = useCallback(async () => {
     try {
@@ -60,12 +54,11 @@ export function CommentsPanel({ workflowId, workflowOwnerId, workflowOwnerName }
   }, [comments]);
 
   useEffect(() => {
-    const visibility = isAdmin ? visibleTo : "requester";
-    workflowService.getMentionableUsers(visibility === "all" ? "all" : visibility === "internal" ? "internal" : "requester")
+    workflowService.getMentionableUsers(workflowId)
       .then(setMentionableUsers)
       .catch(() => setMentionableUsers([]));
     setMentionedIds(new Set());
-  }, [visibleTo, isAdmin]);
+  }, [workflowId]);
 
   const filteredMentions = showMentionPopup
     ? mentionableUsers.filter(u => u.name.toLowerCase().includes(mentionSearch))
@@ -109,15 +102,13 @@ export function CommentsPanel({ workflowId, workflowOwnerId, workflowOwnerName }
     if (!newComment.trim() || sending) return;
     setSending(true);
     try {
-      let visibleToValue: string | null = null;
-      if (visibleTo === "internal") {
-        visibleToValue = "INTERNAL";
-      } else if (visibleTo === "requester" && workflowOwnerId) {
-        visibleToValue = String(workflowOwnerId);
-      }
-      await workflowService.addComment(workflowId, newComment.trim(), visibleToValue, Array.from(mentionedIds));
+      await workflowService.addComment(workflowId, newComment.trim(), null, Array.from(mentionedIds));
       setNewComment("");
       setMentionedIds(new Set());
+      if (textareaRef.current) {
+        textareaRef.current.style.height = "auto";
+        textareaRef.current.style.overflow = "hidden";
+      }
       fetchComments();
     } catch (err) {
       console.error("Failed to send comment:", err);
@@ -243,22 +234,7 @@ export function CommentsPanel({ workflowId, workflowOwnerId, workflowOwnerName }
 
       {/* Input */}
       <div className="border-t border-gray-200 p-3">
-        <div className="relative flex gap-2">
-          {isAdmin && (
-            <select
-              value={visibleTo}
-              onChange={(e) => setVisibleTo(e.target.value)}
-              className="w-[30%] flex-shrink-0 rounded-lg border border-gray-300 px-2 py-2 text-xs text-gray-700 focus:border-blue-500 focus:outline-none"
-            >
-              <option value="all">Visible to All</option>
-              <option value="internal">Internal (Admin/Manager)</option>
-              {workflowOwnerId && (
-                <option value="requester">
-                  Requester{workflowOwnerName ? ` (${workflowOwnerName})` : ""}
-                </option>
-              )}
-            </select>
-          )}
+        <div className="relative flex items-end gap-2">
           {showMentionPopup && filteredMentions.length > 0 && (
             <div className="absolute bottom-full left-0 mb-1 w-64 max-h-48 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg z-50">
               {filteredMentions.map((u, idx) => (
@@ -279,14 +255,21 @@ export function CommentsPanel({ workflowId, workflowOwnerId, workflowOwnerName }
             value={newComment}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
-            placeholder="Type a comment... Use @ to mention users"
+            onInput={(e) => {
+              const target = e.target as HTMLTextAreaElement;
+              target.style.height = "auto";
+              const maxH = 120;
+              target.style.height = Math.min(target.scrollHeight, maxH) + "px";
+              target.style.overflow = target.scrollHeight > maxH ? "auto" : "hidden";
+            }}
+            placeholder="Comment or @mention users"
             rows={1}
-            className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none resize-none"
+            className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none resize-none min-h-[36px] max-h-[120px] overflow-hidden"
           />
           <button
             onClick={handleSend}
             disabled={sending || !newComment.trim()}
-            className="flex items-center justify-center rounded-lg bg-blue-600 px-3 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center justify-center rounded-lg bg-blue-600 px-3 text-white hover:bg-blue-700 disabled:opacity-50 self-end h-9 w-9 flex-shrink-0"
           >
             <Send className="h-4 w-4" />
           </button>
